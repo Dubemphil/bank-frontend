@@ -1,0 +1,60 @@
+name: Build & Deploy Frontend
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  build-and-deploy:
+    name: Build React App & Refresh Frontend ASG
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies & build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Package build artifact
+        run: tar -czf frontend.tar.gz -C build .
+
+      - name: Configure AWS credentials via OIDC
+        if: github.event_name != 'pull_request'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'eu-north-1' }}
+
+      - name: Upload bundle to S3
+        if: github.event_name != 'pull_request'
+        run: |
+          aws s3 cp frontend.tar.gz \
+            "s3://${{ vars.ARTIFACTS_BUCKET_NAME }}/frontend/frontend.tar.gz"
+
+      - name: Trigger Frontend ASG Instance Refresh
+        if: github.event_name != 'pull_request'
+        run: |
+          aws autoscaling start-instance-refresh \
+            --auto-scaling-group-name "${{ vars.FRONTEND_ASG_NAME || 'bank-app-prod-frontend-asg' }}" \
+            --preferences '{"MinHealthyPercentage":50}'
+
