@@ -38,6 +38,24 @@ jobs:
       - name: Package build artifact
         run: tar -czf frontend.tar.gz -C build .
 
+      - name: Inspect GitHub OIDC Claims
+        if: github.event_name != 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const token = await core.getIDToken('sts.amazonaws.com');
+            const payload = JSON.parse(
+              Buffer.from(token.split('.')[1], 'base64url').toString()
+            );
+
+            console.log('Issuer:', payload.iss);
+            console.log('Audience:', payload.aud);
+            console.log('Subject:', payload.sub);
+            console.log('Repository:', payload.repository);
+            console.log('Repository ID:', payload.repository_id);
+            console.log('Owner ID:', payload.repository_owner_id);
+            console.log('Branch:', payload.ref);
+
       - name: Configure AWS credentials via OIDC
         if: github.event_name != 'pull_request'
         uses: aws-actions/configure-aws-credentials@v4
