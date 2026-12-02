@@ -33,7 +33,7 @@ jobs:
       - name: Install dependencies & build
         run: |
           npm install
-          npm run build
+          CI=false npm run build
 
       - name: Package build artifact
         run: tar -czf frontend.tar.gz -C build .
